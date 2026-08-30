@@ -3,12 +3,18 @@ from flask_cors import CORS
 from pymongo import MongoClient
 from bson.objectid import ObjectId
 from datetime import datetime
+import os
+from dotenv import load_dotenv
+
+# Load variables from our .env file
+load_dotenv()
 
 app = Flask(__name__)
 CORS(app)
 
-# Connect to local MongoDB
-client = MongoClient("mongodb://localhost:27017/")
+# Connect to MongoDB Atlas (cloud database) using the URI from .env
+mongo_uri = os.getenv("MONGO_URI")
+client = MongoClient(mongo_uri)
 db = client["outage_tracker"]
 incidents = db["incidents"]
 

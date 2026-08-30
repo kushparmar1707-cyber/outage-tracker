@@ -72,7 +72,33 @@
 
     .incident button { margin-top: 8px; margin-right: 6px; font-size: 12px; padding: 6px 10px; }
     .delete-btn { background: #dc2626; }
-    .delete-btn:hover { background: #b91c1c; }
+    
+
+    /* ===== LOCATION AUTOCOMPLETE DROPDOWN ===== */
+    #locationSuggestions {
+      margin-top: -10px;
+    }
+    .suggestion-item {
+      background: white;
+      border: 1px solid #ccc;
+      border-top: none;
+      padding: 8px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .suggestion-item:hover {
+      background: #f0f4ff;
+
+
+    .location-hint {
+      font-size: 12px;
+      color: #888;
+      margin-top: -10px;
+      margin-bottom: 14px;
+    }
+
+    }
+
   </style>
 </head>
 <body>
@@ -93,8 +119,9 @@
       <option value="other">Other</option>
     </select>
 
-    <label>Location</label>
-    <input type="text" id="location" required>
+          <label>Location</label>
+    <input type="text" id="location" autocomplete="off" required>
+    <div id="locationSuggestions" style="position: relative;"></div>
 
     <label>Severity</label>
     <select id="severity">
@@ -121,11 +148,85 @@
   </div>
 
   <!-- This empty div gets filled in dynamically by JavaScript below -->
+
+  <!-- ===== DASHBOARD SUMMARY ===== -->
+<div id="dashboard" style="display: flex; gap: 12px; margin-bottom: 20px;">
+  <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
+    <div style="font-size: 28px; font-weight: bold; color: #dc2626;" id="countOpen">0</div>
+    <div style="color: #666;">Open</div>
+  </div>
+  <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
+    <div style="font-size: 28px; font-weight: bold; color: #16a34a;" id="countResolved">0</div>
+    <div style="color: #666;">Resolved</div>
+  </div>
+  <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
+    <div style="font-size: 28px; font-weight: bold; color: #7f1d1d;" id="countHigh">0</div>
+    <div style="color: #666;">High Severity</div>
+  </div>
+</div>
+
   <div id="incidentList"></div>
 
   <script>
-    // The address of our Flask backend API
-    const API = "http://127.0.0.1:5000/incidents";
+
+    // ===== LOCATION AUTOCOMPLETE - Saskatchewan =====
+    // Saskatchewan's rough bounding box (west, north, east, south)
+    const SASK_VIEWBOX = "-110.0,60.0,-101.36,48.99";
+
+    const locationInput = document.getElementById("location");
+    const suggestionsBox = document.getElementById("locationSuggestions");
+    let debounceTimer;
+
+    locationInput.addEventListener("input", () => {
+      clearTimeout(debounceTimer);
+      const query = locationInput.value.trim();
+
+      if (query.length < 3) {
+        suggestionsBox.innerHTML = "";
+        return;
+      }
+
+      // Wait 400ms after typing stops before searching (avoids spamming requests)
+      debounceTimer = setTimeout(() => searchLocation(query), 400);
+    });
+
+       async function searchLocation(query) {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&dedupe=1&street=${encodeURIComponent(query)}&state=Saskatchewan&country=Canada&viewbox=${SASK_VIEWBOX}&bounded=1&limit=6`;
+
+      const res = await fetch(url);
+      const results = await res.json();
+
+      suggestionsBox.innerHTML = "";
+
+      if (results.length === 0) {
+        const noMatch = document.createElement("div");
+        noMatch.className = "suggestion-item";
+        noMatch.style.color = "#888";
+        noMatch.style.cursor = "default";
+        noMatch.textContent = "No matches found — you can type the full address manually";
+        suggestionsBox.appendChild(noMatch);
+        return;
+      }
+
+      results.forEach(place => {
+        const item = document.createElement("div");
+        item.className = "suggestion-item";
+        item.textContent = place.display_name;
+        item.addEventListener("click", () => {
+          locationInput.value = place.display_name;
+          suggestionsBox.innerHTML = "";
+        });
+        suggestionsBox.appendChild(item);
+      });
+    }
+
+    // Hide suggestions if user clicks elsewhere on the page
+    document.addEventListener("click", (e) => {
+      if (e.target !== locationInput) {
+        suggestionsBox.innerHTML = "";
+      }
+    });
+
 
     // ===== LOAD AND DISPLAY ALL INCIDENTS =====
     async function loadIncidents() {
@@ -141,6 +242,20 @@
 
       const list = document.getElementById("incidentList");
       list.innerHTML = "";  // clear out whatever was there before
+
+      
+      // ===== UPDATE DASHBOARD COUNTS =====
+      // We fetch ALL incidents separately (ignoring filters) so the dashboard
+      // numbers always reflect the true totals, not just the filtered view
+      const allRes = await fetch(API);
+      const allData = await allRes.json();
+
+      document.getElementById("countOpen").textContent =
+        allData.filter(i => i.status === "open").length;
+      document.getElementById("countResolved").textContent =
+        allData.filter(i => i.status === "resolved").length;
+      document.getElementById("countHigh").textContent =
+        allData.filter(i => i.severity === "high").length;
 
       if (data.length === 0) {
         list.innerHTML = "<p>No incidents found.</p>";
