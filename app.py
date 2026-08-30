@@ -41,5 +41,50 @@ def create_incident():
 
     return jsonify(new_incident), 201
 
+# READ all incidents (with optional filters)
+@app.route("/incidents", methods=["GET"])
+def get_incidents():
+    query = {}
+    status = request.args.get("status")
+    severity = request.args.get("severity")
+
+    if status:
+        query["status"] = status
+    if severity:
+        query["severity"] = severity
+
+    results = list(incidents.find(query))
+    results = [serialize(i) for i in results]
+    return jsonify(results)
+
+# READ one incident by ID
+@app.route("/incidents/<id>", methods=["GET"])
+def get_incident(id):
+    incident = incidents.find_one({"_id": ObjectId(id)})
+    if not incident:
+        return jsonify({"error": "Incident not found"}), 404
+    return jsonify(serialize(incident))
+
+# UPDATE an incident's status
+@app.route("/incidents/<id>", methods=["PUT"])
+def update_incident(id):
+    data = request.get_json()
+    update_fields = {k: v for k, v in data.items() if k in ["status", "notes", "severity"]}
+
+    result = incidents.update_one({"_id": ObjectId(id)}, {"$set": update_fields})
+    if result.matched_count == 0:
+        return jsonify({"error": "Incident not found"}), 404
+
+    updated = incidents.find_one({"_id": ObjectId(id)})
+    return jsonify(serialize(updated))
+
+# DELETE an incident
+@app.route("/incidents/<id>", methods=["DELETE"])
+def delete_incident(id):
+    result = incidents.delete_one({"_id": ObjectId(id)})
+    if result.deleted_count == 0:
+        return jsonify({"error": "Incident not found"}), 404
+    return jsonify({"message": "Incident deleted"})
+
 if __name__ == "__main__":
     app.run(debug=True)
