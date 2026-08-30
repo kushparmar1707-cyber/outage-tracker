@@ -72,7 +72,7 @@
 
     .incident button { margin-top: 8px; margin-right: 6px; font-size: 12px; padding: 6px 10px; }
     .delete-btn { background: #dc2626; }
-    
+    .delete-btn:hover { background: #b91c1c; }
 
     /* ===== LOCATION AUTOCOMPLETE DROPDOWN ===== */
     #locationSuggestions {
@@ -88,7 +88,7 @@
     }
     .suggestion-item:hover {
       background: #f0f4ff;
-
+    }
 
     .location-hint {
       font-size: 12px;
@@ -96,17 +96,12 @@
       margin-top: -10px;
       margin-bottom: 14px;
     }
-
-    }
-
   </style>
 </head>
 <body>
 
   <h1>Outage Tracker</h1>
 
-  <!-- ===== THE ADD-INCIDENT FORM ===== -->
-  <!-- Each input has an id= so our JavaScript below can grab its value -->
   <form id="incidentForm">
     <label>Title</label>
     <input type="text" id="title" required>
@@ -119,7 +114,7 @@
       <option value="other">Other</option>
     </select>
 
-          <label>Location</label>
+    <label>Location</label>
     <input type="text" id="location" autocomplete="off" required>
     <div id="locationSuggestions" style="position: relative;"></div>
 
@@ -136,7 +131,6 @@
     <button type="submit">Add Incident</button>
   </form>
 
-  <!-- ===== FILTER CONTROL ===== -->
   <div class="filters">
     <label>Filter by status: </label>
     <select id="statusFilter">
@@ -147,30 +141,26 @@
     </select>
   </div>
 
-  <!-- This empty div gets filled in dynamically by JavaScript below -->
-
-  <!-- ===== DASHBOARD SUMMARY ===== -->
-<div id="dashboard" style="display: flex; gap: 12px; margin-bottom: 20px;">
-  <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
-    <div style="font-size: 28px; font-weight: bold; color: #dc2626;" id="countOpen">0</div>
-    <div style="color: #666;">Open</div>
+  <div id="dashboard" style="display: flex; gap: 12px; margin-bottom: 20px;">
+    <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
+      <div style="font-size: 28px; font-weight: bold; color: #dc2626;" id="countOpen">0</div>
+      <div style="color: #666;">Open</div>
+    </div>
+    <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
+      <div style="font-size: 28px; font-weight: bold; color: #16a34a;" id="countResolved">0</div>
+      <div style="color: #666;">Resolved</div>
+    </div>
+    <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
+      <div style="font-size: 28px; font-weight: bold; color: #7f1d1d;" id="countHigh">0</div>
+      <div style="color: #666;">High Severity</div>
+    </div>
   </div>
-  <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
-    <div style="font-size: 28px; font-weight: bold; color: #16a34a;" id="countResolved">0</div>
-    <div style="color: #666;">Resolved</div>
-  </div>
-  <div style="flex: 1; background: white; padding: 16px; border-radius: 8px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,0.1);">
-    <div style="font-size: 28px; font-weight: bold; color: #7f1d1d;" id="countHigh">0</div>
-    <div style="color: #666;">High Severity</div>
-  </div>
-</div>
 
   <div id="incidentList"></div>
 
   <script>
+    const API = "/incidents";
 
-    // ===== LOCATION AUTOCOMPLETE - Saskatchewan =====
-    // Saskatchewan's rough bounding box (west, north, east, south)
     const SASK_VIEWBOX = "-110.0,60.0,-101.36,48.99";
 
     const locationInput = document.getElementById("location");
@@ -186,11 +176,10 @@
         return;
       }
 
-      // Wait 400ms after typing stops before searching (avoids spamming requests)
       debounceTimer = setTimeout(() => searchLocation(query), 400);
     });
 
-       async function searchLocation(query) {
+    async function searchLocation(query) {
       const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&dedupe=1&street=${encodeURIComponent(query)}&state=Saskatchewan&country=Canada&viewbox=${SASK_VIEWBOX}&bounded=1&limit=6`;
 
       const res = await fetch(url);
@@ -220,33 +209,22 @@
       });
     }
 
-    // Hide suggestions if user clicks elsewhere on the page
     document.addEventListener("click", (e) => {
       if (e.target !== locationInput) {
         suggestionsBox.innerHTML = "";
       }
     });
 
-
-    // ===== LOAD AND DISPLAY ALL INCIDENTS =====
     async function loadIncidents() {
-      // Check if a filter is selected
       const status = document.getElementById("statusFilter").value;
-
-      // If a filter is chosen, add it to the URL as a query parameter
       const url = status ? `${API}?status=${status}` : API;
 
-      // Ask our Flask API for the incident data
       const res = await fetch(url);
-      const data = await res.json();  // convert the response into a JS object
+      const data = await res.json();
 
       const list = document.getElementById("incidentList");
-      list.innerHTML = "";  // clear out whatever was there before
+      list.innerHTML = "";
 
-      
-      // ===== UPDATE DASHBOARD COUNTS =====
-      // We fetch ALL incidents separately (ignoring filters) so the dashboard
-      // numbers always reflect the true totals, not just the filtered view
       const allRes = await fetch(API);
       const allData = await allRes.json();
 
@@ -262,12 +240,10 @@
         return;
       }
 
-      // .reverse() shows newest incidents first
       data.reverse().forEach(incident => {
         const div = document.createElement("div");
         div.className = "incident";
 
-        // Build the HTML for this one incident card, filling in its data
         div.innerHTML = `
           <h3>${incident.title}</h3>
           <span class="badge status-${incident.status}">${incident.status}</span>
@@ -283,27 +259,23 @@
       });
     }
 
-    // ===== MARK AN INCIDENT AS RESOLVED =====
     async function markResolved(id) {
       await fetch(`${API}/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "resolved" })
       });
-      loadIncidents();  // refresh the list to show the change
+      loadIncidents();
     }
 
-    // ===== DELETE AN INCIDENT =====
     async function deleteIncident(id) {
       await fetch(`${API}/${id}`, { method: "DELETE" });
-      loadIncidents();  // refresh the list
+      loadIncidents();
     }
 
-    // ===== HANDLE FORM SUBMISSION (creating a new incident) =====
     document.getElementById("incidentForm").addEventListener("submit", async (e) => {
-      e.preventDefault();  // stop the page from refreshing (default form behavior)
+      e.preventDefault();
 
-      // Grab the current value of each form field
       const newIncident = {
         title: document.getElementById("title").value,
         category: document.getElementById("category").value,
@@ -312,21 +284,18 @@
         notes: document.getElementById("notes").value
       };
 
-      // Send it to our Flask API as a POST request
       await fetch(API, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newIncident)
       });
 
-      e.target.reset();   // clear the form fields
-      loadIncidents();     // refresh the list to show the new incident
+      e.target.reset();
+      loadIncidents();
     });
 
-    // Reload the list whenever the filter dropdown changes
     document.getElementById("statusFilter").addEventListener("change", loadIncidents);
 
-    // Load incidents automatically the first time the page opens
     loadIncidents();
   </script>
 </body>
