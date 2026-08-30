@@ -14,7 +14,7 @@ incidents = db["incidents"]
 
 @app.route("/")
 def home():
-    return jsonify({"message": "Outage Tracker API is running"})
+    return app.send_static_file("index.html")
 
 # Helper to convert MongoDB document to JSON-friendly format
 def serialize(incident):

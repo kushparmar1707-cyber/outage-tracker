@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Outage Tracker</title>
+  <style>
+    /* ===== BASIC PAGE STYLING ===== */
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 40px auto;   /* centers the page content with space top/bottom */
+      padding: 0 20px;
+      background: #f4f6f8;
+    }
+    h1 { color: #222; }
+
+    /* ===== THE FORM BOX ===== */
+    form {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);  /* subtle shadow for a card look */
+      margin-bottom: 30px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px;
+      margin: 6px 0 14px 0;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;  /* keeps padding from making inputs overflow */
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+
+    /* ===== FILTER DROPDOWN ===== */
+    .filters { margin-bottom: 16px; }
+    .filters select { width: auto; display: inline-block; margin-right: 10px; }
+
+    /* ===== EACH INCIDENT CARD ===== */
+    .incident {
+      background: white;
+      padding: 16px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+    .incident h3 { margin: 0 0 8px 0; }
+
+    /* Colored status/severity labels ("badges") */
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      color: white;
+      margin-right: 6px;
+    }
+    .status-open { background: #dc2626; }         /* red */
+    .status-resolved { background: #16a34a; }      /* green */
+    .status-in-progress { background: #d97706; }   /* orange */
+    .severity-high { background: #7f1d1d; }
+    .severity-medium { background: #92400e; }
+    .severity-low { background: #14532d; }
+
+    .incident button { margin-top: 8px; margin-right: 6px; font-size: 12px; padding: 6px 10px; }
+    .delete-btn { background: #dc2626; }
+    .delete-btn:hover { background: #b91c1c; }
+  </style>
+</head>
+<body>
+
+  <h1>Outage Tracker</h1>
+
+  <!-- ===== THE ADD-INCIDENT FORM ===== -->
+  <!-- Each input has an id= so our JavaScript below can grab its value -->
+  <form id="incidentForm">
+    <label>Title</label>
+    <input type="text" id="title" required>
+
+    <label>Category</label>
+    <select id="category">
+      <option value="outage">Outage</option>
+      <option value="accident">Accident</option>
+      <option value="downed line">Downed Line</option>
+      <option value="other">Other</option>
+    </select>
+
+    <label>Location</label>
+    <input type="text" id="location" required>
+
+    <label>Severity</label>
+    <select id="severity">
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+    </select>
+
+    <label>Notes</label>
+    <textarea id="notes" rows="3"></textarea>
+
+    <button type="submit">Add Incident</button>
+  </form>
+
+  <!-- ===== FILTER CONTROL ===== -->
+  <div class="filters">
+    <label>Filter by status: </label>
+    <select id="statusFilter">
+      <option value="">All</option>
+      <option value="open">Open</option>
+      <option value="in-progress">In Progress</option>
+      <option value="resolved">Resolved</option>
+    </select>
+  </div>
+
+  <!-- This empty div gets filled in dynamically by JavaScript below -->
+  <div id="incidentList"></div>
+
+  <script>
+    // The address of our Flask backend API
+    const API = "http://127.0.0.1:5000/incidents";
+
+    // ===== LOAD AND DISPLAY ALL INCIDENTS =====
+    async function loadIncidents() {
+      // Check if a filter is selected
+      const status = document.getElementById("statusFilter").value;
+
+      // If a filter is chosen, add it to the URL as a query parameter
+      const url = status ? `${API}?status=${status}` : API;
+
+      // Ask our Flask API for the incident data
+      const res = await fetch(url);
+      const data = await res.json();  // convert the response into a JS object
+
+      const list = document.getElementById("incidentList");
+      list.innerHTML = "";  // clear out whatever was there before
+
+      if (data.length === 0) {
+        list.innerHTML = "<p>No incidents found.</p>";
+        return;
+      }
+
+      // .reverse() shows newest incidents first
+      data.reverse().forEach(incident => {
+        const div = document.createElement("div");
+        div.className = "incident";
+
+        // Build the HTML for this one incident card, filling in its data
+        div.innerHTML = `
+          <h3>${incident.title}</h3>
+          <span class="badge status-${incident.status}">${incident.status}</span>
+          <span class="badge severity-${incident.severity}">${incident.severity}</span>
+          <p><strong>Category:</strong> ${incident.category}</p>
+          <p><strong>Location:</strong> ${incident.location}</p>
+          <p><strong>Notes:</strong> ${incident.notes || "—"}</p>
+          <p><small>Reported: ${new Date(incident.created_at).toLocaleString()}</small></p>
+          ${incident.status !== "resolved" ? `<button onclick="markResolved('${incident._id}')">Mark Resolved</button>` : ""}
+          <button class="delete-btn" onclick="deleteIncident('${incident._id}')">Delete</button>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    // ===== MARK AN INCIDENT AS RESOLVED =====
+    async function markResolved(id) {
+      await fetch(`${API}/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "resolved" })
+      });
+      loadIncidents();  // refresh the list to show the change
+    }
+
+    // ===== DELETE AN INCIDENT =====
+    async function deleteIncident(id) {
+      await fetch(`${API}/${id}`, { method: "DELETE" });
+      loadIncidents();  // refresh the list
+    }
+
+    // ===== HANDLE FORM SUBMISSION (creating a new incident) =====
+    document.getElementById("incidentForm").addEventListener("submit", async (e) => {
+      e.preventDefault();  // stop the page from refreshing (default form behavior)
+
+      // Grab the current value of each form field
+      const newIncident = {
+        title: document.getElementById("title").value,
+        category: document.getElementById("category").value,
+        location: document.getElementById("location").value,
+        severity: document.getElementById("severity").value,
+        notes: document.getElementById("notes").value
+      };
+
+      // Send it to our Flask API as a POST request
+      await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newIncident)
+      });
+
+      e.target.reset();   // clear the form fields
+      loadIncidents();     // refresh the list to show the new incident
+    });
+
+    // Reload the list whenever the filter dropdown changes
+    document.getElementById("statusFilter").addEventListener("change", loadIncidents);
+
+    // Load incidents automatically the first time the page opens
+    loadIncidents();
+  </script>
+</body>
+</html>
